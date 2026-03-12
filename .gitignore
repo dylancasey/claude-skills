@@ -1,3 +1,4 @@
 node_modules/
-dist/
+browse/dist/
+bun.lock
 .DS_Store

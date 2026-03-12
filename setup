@@ -1,25 +1,53 @@
 #!/usr/bin/env bash
+# dylancasey/claude-skills setup — build browse binary + register all skills
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SKILLS_DIR="$HOME/.claude/skills"
-REPO_NAME="dylancasey"
+BROWSE_BIN="$SCRIPT_DIR/browse/dist/browse"
 
 mkdir -p "$SKILLS_DIR"
 
-# Link each skill directory that contains a SKILL.md
+# 1. Build browse binary if needed
+NEEDS_BUILD=0
+if [ ! -x "$BROWSE_BIN" ]; then
+  NEEDS_BUILD=1
+elif [ -n "$(find "$SCRIPT_DIR/browse/src" -type f -newer "$BROWSE_BIN" -print -quit 2>/dev/null)" ]; then
+  NEEDS_BUILD=1
+elif [ "$SCRIPT_DIR/package.json" -nt "$BROWSE_BIN" ]; then
+  NEEDS_BUILD=1
+fi
+
+if [ "$NEEDS_BUILD" -eq 1 ]; then
+  echo "Building browse binary..."
+  (
+    cd "$SCRIPT_DIR"
+    bun install
+    bun build --compile browse/src/cli.ts --outfile browse/dist/browse
+  )
+fi
+
+if [ -f "$SCRIPT_DIR/browse/src/cli.ts" ] && [ ! -x "$BROWSE_BIN" ]; then
+  echo "setup failed: browse binary missing at $BROWSE_BIN" >&2
+  exit 1
+fi
+
+# 2. Link each skill directory that contains a SKILL.md
+linked=()
 for skill_dir in "$SCRIPT_DIR"/*/; do
   skill_name="$(basename "$skill_dir")"
+  [ "$skill_name" = "node_modules" ] && continue
   if [ -f "$skill_dir/SKILL.md" ]; then
     target="$SKILLS_DIR/$skill_name"
-    if [ -L "$target" ] || [ -e "$target" ]; then
-      echo "  skip: $skill_name (already exists)"
+    if [ -L "$target" ] || [ ! -e "$target" ]; then
+      ln -snf "$SCRIPT_DIR/$skill_name" "$target"
+      linked+=("$skill_name")
     else
-      ln -s "$SCRIPT_DIR/$skill_name" "$target"
-      echo "  linked: $skill_name"
+      echo "  skip: $skill_name (already exists as non-symlink)"
     fi
   fi
 done
 
 echo "dylancasey skills ready."
-echo "  linked skills: $(ls -1 "$SCRIPT_DIR"/*/SKILL.md 2>/dev/null | xargs -I{} dirname {} | xargs -I{} basename {} | tr '\n' ' ')"
+echo "  browse: $BROWSE_BIN"
+echo "  linked skills: ${linked[*]}"
