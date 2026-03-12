@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SKILLS_DIR="$HOME/.claude/skills"
+REPO_NAME="dylancasey"
+
+mkdir -p "$SKILLS_DIR"
+
+# Link each skill directory that contains a SKILL.md
+for skill_dir in "$SCRIPT_DIR"/*/; do
+  skill_name="$(basename "$skill_dir")"
+  if [ -f "$skill_dir/SKILL.md" ]; then
+    target="$SKILLS_DIR/$skill_name"
+    if [ -L "$target" ] || [ -e "$target" ]; then
+      echo "  skip: $skill_name (already exists)"
+    else
+      ln -s "$SCRIPT_DIR/$skill_name" "$target"
+      echo "  linked: $skill_name"
+    fi
+  fi
+done
+
+echo "dylancasey skills ready."
+echo "  linked skills: $(ls -1 "$SCRIPT_DIR"/*/SKILL.md 2>/dev/null | xargs -I{} dirname {} | xargs -I{} basename {} | tr '\n' ' ')"
